@@ -2,9 +2,9 @@
 
 An Android camera built for the OPPO Find X9 Pro.
 
-[![Download APK – v0.22-beta](https://img.shields.io/badge/Download_APK-v0.22--beta-167447?style=for-the-badge)](https://github.com/hhambs10/CameraX9P/releases/download/v0.22-beta/CameraX9P-0.22-beta.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK-167447?style=for-the-badge)](https://github.com/hhambs10/CameraX9P/releases)
 
-**Public beta 0.22** was tested on the Find X9 Pro (CPH2791) with ColorOS 17. Camera, lens and recording options depend on the capabilities available to Android on each device.
+Version **0.23** adds smoother zoom controls, optional noise reduction for JPEG and video, and camera presets you can recall at startup. See the [changelog](CHANGELOG.md). The app was tested on the Find X9 Pro (CPH2791) with ColorOS 17. Camera, lens and recording options depend on the capabilities available to Android on each device.
 
 | Photo | Video |
 | --- | --- |
@@ -22,9 +22,9 @@ The screenshots show the app interface with generated scenes in the viewfinder. 
 
 ## Install the beta
 
-Open **Releases**, select **CameraX9P 0.22 Beta** and download `CameraX9P-0.22-beta.apk`. Android may ask you to allow APK installation for the app that opened the download. Grant camera access when you first open the viewfinder. If you record with a microphone, Android will ask for audio access.
+Open [Releases](https://github.com/hhambs10/CameraX9P/releases), choose the newest published version, and download the APK under **Assets**. Android may ask you to allow APK installation for the app that opened the download. Grant camera access when you first open the viewfinder. If you record with a microphone, Android will ask for audio access.
 
-The APK requires Android 12 or later. Testing covered installation from scratch on the Find X9 Pro (CPH2791) with ColorOS 17. Android requires matching signing certificates for in-place updates. If you previously installed a development build, back up its private app data before replacing it.
+The APK requires Android 12 or later. The signed 0.23 APK was tested as an in-place update from 0.22 on the Find X9 Pro. Android requires matching signing certificates for in-place updates. If you previously installed a development build, back up its private app data before replacing it.
 
 ## Build from source
 

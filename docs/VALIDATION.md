@@ -1,4 +1,14 @@
-# CameraX9P 0.22 beta validation
+# CameraX9P beta validation
+
+## 0.23 beta
+
+The signed 0.23 APK (version code 23) was installed over 0.22 on the Find X9 Pro (CPH2791). The app opened and showed the new viewfinder settings button. Both APKs use the same release certificate.
+
+Device tests with an isolated development build covered zoom and autofocus around 6× on a static subject, JPEG and video noise reduction, and creating, restoring, and deleting presets, including restoring a saved LUT and the selected startup preset.
+
+APK SHA-256: `187d4b352176f26857a928e94a40a45d0cc12a8066be7eb0e72e3901c2205a35`.
+
+## 0.22 beta
 
 Tested on November 26, 2026 on an OPPO Find X9 Pro (CPH2791), Android 17, ColorOS 17, firmware `17.0.1.201(EX01)`.
 

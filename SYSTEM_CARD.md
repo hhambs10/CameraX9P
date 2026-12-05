@@ -1,7 +1,7 @@
 # CameraX9P System Card
 
 **Developer:** hambs  
-**Version:** 0.22 public beta  
+**Version:** 0.23 beta<br>
 **Target:** OPPO Find X9 Pro (CPH2791) with Android 17 and ColorOS 17
 
 ## Intended use

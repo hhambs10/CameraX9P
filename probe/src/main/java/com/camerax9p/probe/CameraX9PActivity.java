@@ -79,7 +79,7 @@ public final class CameraX9PActivity extends Activity {
     private static final String[] CAMERA_IDS = {"0", "3", "4", "1"};
 
     private TextView status, formatChip, qualityChip, lensChip, previewTitle, previewHint, photoMode, videoMode;
-    private ImageButton colorButton;
+    private ImageButton settingsButton;
     private ImageButton reviewChip, profileChip, lapseLookButton, microphoneButton;
     private ImageButton cameraSwitchButton;
     private VideoCameraSwitch recordingCameraSwitch;
@@ -99,6 +99,18 @@ public final class CameraX9PActivity extends Activity {
     private float previousScreenBrightness;
     private boolean landscape;
     private boolean cleanRecording;
+    private boolean centerSubject;
+    private ToggleButton centerSwitch;
+    private TextView centerNotice;
+    private final Runnable fadeCenterNotice = () -> centerNotice.animate().alpha(0f).setDuration(225)
+        .withEndAction(() -> centerNotice.setVisibility(View.INVISIBLE)).start();
+    private final Rect centerControlFrame = new Rect();
+    private final SubjectTracker tracker = new SubjectTracker();
+    private View trackingOverlay;
+    private long lastTrackingNs;
+    private volatile FocusPoint trackedFocus;
+    private SubjectFraming capturePath;
+    private int captureRotation;
     private View shutter, shutterCenter, emptyPreview, recordDot;
     private TextView stopButton, recordTimer;
     private long recordingStartedAt;
@@ -176,6 +188,7 @@ public final class CameraX9PActivity extends Activity {
     private GalleryPreview galleryPreview;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private boolean busy, recordingMode;
+    private int denoiseStrength, videoDenoiseStrength;
     private int photoFile = FILE_JPEG;
     private android.util.Size rawSize;
     private int lensIndex, photoIndex, intensity = 100, fps = 30;
@@ -188,13 +201,32 @@ public final class CameraX9PActivity extends Activity {
     private List<VideoOptions> videoSizes = List.of();
     private List<Integer> videoRates = List.of();
 
+    private static final String PROCESS_SESSION = java.util.UUID.randomUUID().toString();
+    private CameraPresets presets;
+    private boolean reloadPreset;
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         audioManager = getSystemService(AudioManager.class);
+        presets = new CameraPresets(this);
+        boolean fromPreset = false;
+        String activePreset = presets.active();
+        if (activePreset != null && (state == null || state.getBoolean("reloadPreset")
+                || !PROCESS_SESSION.equals(state.getString("processSession")))) {
+            try {
+                state = presets.load(activePreset, lutFile());
+                fromPreset = true;
+            } catch (IOException | org.json.JSONException error) {
+                presetError(error);
+            }
+        }
         if (state != null) {
             microphoneKey = state.getString("microphone", VideoMicrophone.PHONE);
+            centerSubject = state.getBoolean("centerSubject");
             recordingMode = state.getBoolean("video");
             photoIndex = state.getInt("photo", state.getBoolean("xpan") ? PHOTO_XPAN : 0);
+            videoDenoiseStrength = state.getInt("videoDenoiseStrength", 0);
+            denoiseStrength = state.getInt("denoiseStrength", 0);
             photoFile = state.getInt("photoFile", FILE_JPEG);
             lapseIntervalMs = state.getInt("lapseIntervalMs", 500);
             starLapse = state.getBoolean("starLapse");
@@ -219,12 +251,16 @@ public final class CameraX9PActivity extends Activity {
             gridEnabled = state.getBoolean("grid");
             manualRotation = state.getInt("rotation");
             lensIndex = state.getInt("lens");
+            lastRearLens = state.getInt("lastRearLens", lensIndex == 3 ? 0 : lensIndex);
             videoSize = VideoOptions.values()[state.getInt("size", 2)];
             fps = state.getInt("fps", 30);
             videoProfile = VideoProfile.values()[state.getInt("profile")];
             standardSize = VideoOptions.values()[state.getInt("standardSize", videoSize.ordinal())];
             standardWideSize = VideoOptions.values()[state.getInt("standardWideSize", VideoOptions.UHD.ordinal())];
             standardFps = state.getInt("standardFps", fps);
+            if (state.getBoolean("tracking") && videoProfile == VideoProfile.STANDARD && fps == 30) {
+                videoProfile = VideoProfile.TRACKING;
+            }
         }
         updateVideoOptions();
         landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -353,6 +389,20 @@ public final class CameraX9PActivity extends Activity {
         };
         framingGrid.setVisibility(View.GONE);
         preview.addView(framingGrid, new FrameLayout.LayoutParams(-1, -1));
+        trackingOverlay = new View(this) {
+            private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                if (!tracker.selected || !trackingActive() || reviewing || !resumed) return;
+                float x = framing.left + tracker.x() * framing.width();
+                float y = framing.top + tracker.y() * framing.height();
+                stroke.setColor(tracker.found ? 0xff86edaf : 0xffffb759);
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setStrokeWidth(dp(2));
+                float rx = framing.width() * .046f, ry = framing.height() * .046f;
+                canvas.drawRect(x - rx, y - ry, x + rx, y + ry, stroke);
+            }
+        };
+        preview.addView(trackingOverlay, new FrameLayout.LayoutParams(-1, -1));
         levelOverlay = new LevelOverlay(this, VIEWFINDER_ACTIVE);
         preview.addView(levelOverlay, new FrameLayout.LayoutParams(-1, -1));
         focusMarker = new View(this);
@@ -375,6 +425,37 @@ public final class CameraX9PActivity extends Activity {
         preview.addView(placeholder, new FrameLayout.LayoutParams(-1, -1));
         emptyPreview = placeholder;
 
+        centerNotice = label("", 16, Color.WHITE, true);
+        centerNotice.setGravity(Gravity.CENTER);
+        centerNotice.setBackground(viewfinderSurface(false));
+        centerNotice.setPadding(dp(14), dp(7), dp(14), dp(7));
+        centerNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        centerNotice.setVisibility(View.INVISIBLE);
+        preview.addView(centerNotice, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
+        centerSwitch = new ToggleButton(this);
+        centerSwitch.setTextOn("");
+        centerSwitch.setTextOff("");
+        centerSwitch.setText("");
+        centerSwitch.setContentDescription(getString(R.string.center_subject));
+        centerSwitch.setTooltipText(getString(R.string.center_subject));
+        centerSwitch.setMinWidth(0);
+        centerSwitch.setMinHeight(0);
+        centerSwitch.setPadding(0, 0, 0, 0);
+        centerSwitch.setForegroundGravity(Gravity.CENTER);
+        centerSwitch.setBackgroundTintList(null);
+        centerSwitch.setStateListAnimator(null);
+        centerSwitch.setChecked(centerSubject);
+        centerSwitch.setOnCheckedChangeListener((button, checked) -> {
+            centerSubject = checked;
+            if (!checked && cleanRecording && capturePath != null) {
+                capturePath.release(android.os.SystemClock.elapsedRealtimeNanos());
+            }
+            updateCenterSwitch();
+            showCenterNotice();
+        });
+        centerSwitch.setVisibility(View.GONE);
+        preview.addView(centerSwitch, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.TOP));
         autofocusButton = viewfinderButton(preview, 48, this::resetFocus);
         focusZoomButton = viewfinderButton(preview, 48, () -> {
             focusMagnified = !focusMagnified;
@@ -468,6 +549,7 @@ public final class CameraX9PActivity extends Activity {
                 refreshCameraSwitchButton();
                 updateLevel();
             }
+            @Override public void onPreviewUpdate() { updateTracking(); }
             @Override public void onFrame() {
                 emptyPreview.setVisibility(View.GONE);
                 refreshScreenFlash();
@@ -485,11 +567,22 @@ public final class CameraX9PActivity extends Activity {
             }
             @Override public void onFraming(Rect frame, Rect paper) {
                 framing.set(frame);
+                centerNotice.setTranslationX(frame.exactCenterX() - texture.getWidth() / 2f);
+                centerNotice.setTranslationY(frame.exactCenterY() - texture.getHeight() / 2f);
                 screenFlashBorder.invalidate();
                 positionRecordingDot();
                 zebraOverlay.setFrame(frame);
                 levelOverlay.setFrame(frame);
                 mount.set(paper);
+                // Keep the touch target in place when recording expands the preview.
+                if (!capturing || centerControlFrame.isEmpty()) centerControlFrame.set(frame);
+                int margin = dp(8), buttonSize = dp(48);
+                int left = Math.max(frame.left, controls.getPaddingLeft()) + margin;
+                int right = Math.min(frame.right, controls.getWidth() - controls.getPaddingRight()) - margin;
+                int top = Math.max(frame.top, controls.getPaddingTop()) + margin;
+                int bottom = Math.min(frame.bottom, controls.getHeight() - controls.getPaddingBottom()) - margin;
+                centerSwitch.setTranslationX(Math.max(left, Math.min(centerControlFrame.left + margin, right - buttonSize)));
+                centerSwitch.setTranslationY(Math.max(top, Math.min(centerControlFrame.centerY() - buttonSize / 2, bottom - buttonSize)));
                 autofocusButton.setTranslationX(frame.left + dp(6));
                 autofocusButton.setTranslationY(frame.top + dp(6));
                 flashButton.setTranslationX(frame.right - dp(58));
@@ -525,8 +618,8 @@ public final class CameraX9PActivity extends Activity {
         profileChip = iconButton(this::chooseVideoProfile, landscape ? 9 : 12);
         captionChip = chip("", this::editPolaroidCaption);
         fileChip = chip("", this::choosePhotoFile);
-        colorButton = iconButton(this::openColor, 11);
-        colorButton.setImageResource(R.drawable.ic_palette);
+        settingsButton = iconButton(this::openSettings, 11);
+        settingsButton.setImageResource(R.drawable.ic_settings);
         LinearLayout landscapeRail = landscape ? column() : null;
         if (landscapeRail != null) {
             for (TextView setting : new TextView[]{lensChip, formatChip, qualityChip, fpsChip, fileChip}) {
@@ -567,7 +660,7 @@ public final class CameraX9PActivity extends Activity {
         int cornerSize = dp(landscape ? 42 : 48);
         FrameLayout.LayoutParams colorParams = edge(cornerSize, cornerSize, Gravity.TOP | Gravity.END, 16);
         colorParams.rightMargin = dp(landscape ? 18 : 22);
-        controls.addView(colorButton, colorParams);
+        controls.addView(settingsButton, colorParams);
 
         recordDot = new View(this);
         recordDot.setBackground(glass(12, RED, RED, Color.TRANSPARENT));
@@ -688,6 +781,16 @@ public final class CameraX9PActivity extends Activity {
         String savedLut = colorSettings.getString("uri", null);
         savedLutName = colorSettings.getString("lutName", null);
         colorSettings.edit().remove("uri").apply();
+        if (fromPreset) {
+            intensity = state.getInt("colorIntensity", 100);
+            saveLut = state.getBoolean("colorExport");
+            monochrome = state.getBoolean("monochrome");
+            savedLutName = state.getString("lutName");
+            savedLut = null;
+            saveColorSettings();
+            updateMonochromePreview();
+            updateControls();
+        }
         if (lutFile().isFile()) loadLut(null, false);
         else if (savedLut != null) loadLut(Uri.parse(savedLut), false);
         worker.execute(() -> CaptureFiles.clearStale(this));
@@ -839,6 +942,7 @@ public final class CameraX9PActivity extends Activity {
         hideZoomPanel();
         cancelSelfTimer();
         focusMagnified = false;
+        clearTracking();
         recordingMode = video;
         updateControls();
         showModeHint();
@@ -892,10 +996,9 @@ public final class CameraX9PActivity extends Activity {
             recordingMode ? 0xffdc3b58 : 0xffbaccdd, recordingMode ? 0x99ffc2c9 : 0xffeef7ff));
         shutter.setEnabled(burstStop != null || !busy && (!recordingMode || !videoRates.isEmpty()));
         shutter.setAlpha(busy ? .55f : 1f);
-        styleIconControl(colorButton, lut != null || monochrome);
-        String color = lut == null ? getString(R.string.color)
-            : getString(saveLut ? R.string.color_lut_export : R.string.color_lut, intensity);
-        colorButton.setContentDescription(monochrome ? getString(R.string.color_monochrome, color) : color);
+        styleIconControl(settingsButton, lut != null || monochrome);
+        settingsButton.setContentDescription(getString(R.string.settings_title));
+        settingsButton.setTooltipText(getString(R.string.settings_title));
         refreshScreenFlash();
         updateFraming();
         updateAutofocusButton();
@@ -982,7 +1085,82 @@ public final class CameraX9PActivity extends Activity {
         showGlassDialog(dialog);
     }
 
+    private boolean trackingActive() { return recordingMode && videoProfile == VideoProfile.TRACKING; }
+
+    private void showCenterNotice() {
+        centerNotice.removeCallbacks(fadeCenterNotice);
+        centerNotice.animate().cancel();
+        centerNotice.setText(centerSubject ? R.string.center_notice_on : R.string.center_notice_off);
+        centerNotice.setVisibility(View.VISIBLE);
+        centerNotice.setAlpha(1f);
+        centerNotice.animate().alpha(.45f).setDuration(80).withEndAction(() ->
+            centerNotice.animate().alpha(1f).setDuration(100).start()).start();
+        centerNotice.postDelayed(fadeCenterNotice, 1100);
+    }
+
+    private void hideCenterNotice() {
+        centerNotice.removeCallbacks(fadeCenterNotice);
+        centerNotice.animate().cancel();
+        centerNotice.setVisibility(View.INVISIBLE);
+    }
+
+    private void updateCenterSwitch() {
+        boolean visible = trackingActive() && resumed && !reviewing && (!capturing || cleanRecording)
+            && emptyPreview.getVisibility() == View.GONE;
+        centerSwitch.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) hideCenterNotice();
+        if (visible && !Boolean.valueOf(centerSubject).equals(centerSwitch.getTag())) {
+            Drawable icon = getDrawable(centerSubject ? R.drawable.ic_center_subject_on : R.drawable.ic_center_subject).mutate();
+            icon.setTint(centerSubject ? VIEWFINDER_ACTIVE : INK);
+            centerSwitch.setForeground(icon);
+            centerSwitch.setBackground(viewfinderSurface(centerSubject));
+            centerSwitch.setTag(centerSubject);
+        }
+    }
+
+    private void clearTracking() {
+        if (trackedFocus != null && !capturing && livePreview != null) livePreview.resetFocus();
+        tracker.clear();
+        trackedFocus = null;
+        trackingOverlay.invalidate();
+    }
+
+    private void updateTracking() {
+        if (!resumed || reviewing || !trackingActive() || !tracker.selected || (capturing && !cleanRecording)) return;
+        long now = android.os.SystemClock.elapsedRealtimeNanos();
+        if (now - lastTrackingNs < 90_000_000L) return;
+        lastTrackingNs = now;
+        if (tracker.sample(texture, framing)) {
+            float x = framing.left + tracker.x() * framing.width(), y = framing.top + tracker.y() * framing.height();
+            FocusPoint point = livePreview.pointAt(x, y);
+            if (point != null && (trackedFocus == null || Math.abs(point.x() - trackedFocus.x()) > .015f
+                    || Math.abs(point.y() - trackedFocus.y()) > .015f)) {
+                trackedFocus = point;
+                if (!capturing) livePreview.follow(point);
+            }
+            if (cleanRecording && centerSubject && capturePath != null) {
+                FocusPoint raw = livePreview.streamPoint(x, y);
+                switch (captureRotation) {
+                    case 90 -> capturePath.add(now, 1 - raw.y(), raw.x());
+                    case 180 -> capturePath.add(now, 1 - raw.x(), 1 - raw.y());
+                    case 270 -> capturePath.add(now, raw.y(), 1 - raw.x());
+                    default -> capturePath.add(now, raw.x(), raw.y());
+                }
+            }
+        } else {
+            if (trackedFocus != null && !capturing) livePreview.resetFocus();
+            trackedFocus = null;
+        }
+        trackingOverlay.invalidate();
+    }
+
     private void focusAt(float x, float y) {
+        if (trackingActive() && !reviewing && (!busy || cleanRecording) && framing.contains((int)x, (int)y)) {
+            tracker.select((x - framing.left) / framing.width(), (y - framing.top) / framing.height());
+            lastTrackingNs = 0;
+            updateTracking();
+            return;
+        }
         if (busy || reviewing || isStarLapse() || !framing.contains((int) x, (int) y)) return;
         if (livePreview.focusAt(x, y, focused -> {
             showFocusMarker(focused ? 0xff9de4b6 : 0xffffbc72, focused ? getString(R.string.focus_acquired) : getString(R.string.focus_failed));
@@ -1076,7 +1254,7 @@ public final class CameraX9PActivity extends Activity {
     }
 
     private boolean canSetShutter() {
-        return canSetIso() && (!recordingMode || videoProfile == VideoProfile.STANDARD || videoProfile == VideoProfile.HORIZON);
+        return canSetIso() && (!recordingMode || videoProfile == VideoProfile.STANDARD || videoProfile == VideoProfile.TRACKING || videoProfile == VideoProfile.HORIZON);
     }
 
     private int exposureFps() { return recordingMode ? fps : 0; }
@@ -1145,6 +1323,7 @@ public final class CameraX9PActivity extends Activity {
         livePreview.setAdjustments(CAMERA_IDS[lensIndex], settings.limitShutter(cadenceLimit));
         livePreview.setWhiteBalance(CAMERA_IDS[lensIndex], currentWhiteBalance());
         updateManualFocusUi();
+        updateCenterSwitch();
         updateZebra();
         updateLevel();
         boolean live = resumed && !reviewing && !capturing && !cleanRecording && emptyPreview.getVisibility() == View.GONE;
@@ -1219,6 +1398,7 @@ public final class CameraX9PActivity extends Activity {
     private record SettingRow(String label, Runnable select, MenuReset reset) {}
 
     private void chooseAdjustment() {
+        if (!canAdjust()) return;
         List<SettingRow> rows = new java.util.ArrayList<>();
         int selected = adjustment == Adjustment.BRIGHTNESS ? 0 : -1;
         String exposure = getString(R.string.ev_adjustment);
@@ -1238,6 +1418,12 @@ public final class CameraX9PActivity extends Activity {
             if (adjustment == Adjustment.ISO) selected = rows.size();
             rows.add(new SettingRow(manualIsoSelected ? "ISO " + iso : "ISO", () -> selectAdjustment(Adjustment.ISO),
                 manualIsoSelected ? new MenuReset("ISO", this::resetIso) : null));
+        }
+        if (recordingMode || photoFile != FILE_RAW) {
+            String label = getString(recordingMode ? R.string.video_denoise : R.string.photo_denoise);
+            int strength = recordingMode ? videoDenoiseStrength : denoiseStrength;
+            rows.add(new SettingRow(label + " · " + strength + "%", () -> chooseDenoise(label, strength),
+                strength == 0 ? null : new MenuReset(label, () -> setDenoiseStrength(0))));
         }
         if (canSetShutter()) {
             String label = getString(R.string.shutter_speed);
@@ -1283,6 +1469,128 @@ public final class CameraX9PActivity extends Activity {
         String[] labels = rows.stream().map(SettingRow::label).toArray(String[]::new);
         MenuReset[] resets = rows.stream().map(SettingRow::reset).toArray(MenuReset[]::new);
         chooseFrom(adjustmentButton, labels, selected, which -> rows.get(which).select().run(), resets);
+    }
+
+    private void populatePresetTab(LinearLayout panel) {
+        panel.removeAllViews();
+        Runnable refresh = () -> populatePresetTab(panel);
+        addPresetAction(panel, getString(R.string.preset_create), () -> namePreset(refresh));
+        String active = presets.active();
+        for (String name : presets.names()) {
+            String title = name.equals(active) ? getString(R.string.preset_active, name) : name;
+            addPresetAction(panel, title, () -> managePreset(name, refresh));
+        }
+        if (active != null) {
+            addPresetAction(panel, getString(R.string.preset_disable), () -> {
+                if (selectStartupPreset(null)) refresh.run();
+            });
+        }
+    }
+
+    private void addPresetAction(LinearLayout panel, String title, Runnable action) {
+        TextView button = chip(title, action);
+        button.setEnabled(!capturing && pendingShutter == null);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(48));
+        if (panel.getChildCount() > 0) params.topMargin = dp(4);
+        panel.addView(button, params);
+    }
+
+    private void namePreset(Runnable refresh) {
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setHint(R.string.preset_name);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.preset_create).setView(name)
+            .setPositiveButton(R.string.preset_save, null).setNegativeButton(android.R.string.cancel, null).create();
+        showGlassDialog(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = name.getText().toString().trim();
+            if (value.isEmpty() || presets.names().stream().anyMatch(value::equalsIgnoreCase)) {
+                name.setError(getString(R.string.preset_name_error));
+                return;
+            }
+            if (savePreset(value)) {
+                dialog.dismiss();
+                refresh.run();
+            }
+        });
+    }
+
+    private void managePreset(String name, Runnable refresh) {
+        String[] actions = {getString(R.string.preset_apply), getString(R.string.preset_update), getString(R.string.preset_delete)};
+        showGlassDialog(new AlertDialog.Builder(this).setTitle(name).setItems(actions, (dialog, index) -> {
+            if (index == 0) {
+                if (!selectStartupPreset(name)) return;
+                reloadPreset = true;
+                recreate();
+                return;
+            }
+            showGlassDialog(new AlertDialog.Builder(this).setTitle(actions[index]).setMessage(name)
+                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(android.R.string.ok, (d, which) -> {
+                    if (index == 1) savePreset(name);
+                    else try { presets.remove(name); } catch (IOException | org.json.JSONException error) { presetError(error); }
+                    refresh.run();
+                }).create());
+        }).create());
+    }
+
+    private boolean savePreset(String name) {
+        Bundle settings = new Bundle();
+        writeCameraSettings(settings);
+        settings.putInt("colorIntensity", intensity);
+        settings.putBoolean("colorExport", saveLut);
+        settings.putBoolean("monochrome", monochrome);
+        settings.putString("lutName", savedLutName);
+        try {
+            presets.save(name, settings, lutFile());
+            Toast.makeText(this, getString(R.string.preset_active, name), Toast.LENGTH_SHORT).show();
+            return true;
+        } catch (IOException | org.json.JSONException error) {
+            presetError(error);
+            return false;
+        }
+    }
+
+    private boolean selectStartupPreset(String name) {
+        try {
+            presets.select(name);
+            return true;
+        } catch (IOException error) {
+            presetError(error);
+            return false;
+        }
+    }
+
+    private void presetError(Exception error) {
+        android.util.Log.w("CameraX9P", "Preset storage failed", error);
+        Toast.makeText(this, R.string.preset_error, Toast.LENGTH_LONG).show();
+    }
+
+    private void setDenoiseStrength(int value) {
+        if (recordingMode) videoDenoiseStrength = value;
+        else denoiseStrength = value;
+    }
+
+    private void chooseDenoise(String title, int strength) {
+        LinearLayout panel = column();
+        panel.setPadding(dp(20), dp(12), dp(20), 0);
+        TextView value = label(strength + "%", 16, INK, true);
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(100);
+        slider.setProgress(strength);
+        slider.setContentDescription(title);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                value.setText(progress + "%");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        panel.addView(value);
+        panel.addView(slider, new LinearLayout.LayoutParams(-1, dp(48)));
+        showGlassDialog(new AlertDialog.Builder(this).setTitle(title).setView(panel)
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> setDenoiseStrength(slider.getProgress()))
+            .setNegativeButton(android.R.string.cancel, null).create());
     }
 
     private void selectAdjustment(Adjustment option) {
@@ -1487,6 +1795,7 @@ public final class CameraX9PActivity extends Activity {
                     case SLOW, SUPER_SLOW -> getString(R.string.slow_hint, fps / 30);
                     case ACTION -> getString(R.string.action_hint);
                     case STANDARD -> "";
+                    case TRACKING -> getString(R.string.tracking_hint);
                     case HORIZON -> getString(R.string.horizon_hint);
                     case TIMELAPSE -> isStarLapse()
                         ? starPreset.exposureSeconds() + " s · ISO " + starPreset.iso() + " · ∞"
@@ -1845,7 +2154,8 @@ public final class CameraX9PActivity extends Activity {
             zoomRatio = range == null ? 1f : range.clamp(zoomRatio);
             rawSize = RawPhoto.size(camera);
             if (rawSize == null) photoFile = FILE_JPEG;
-            availableProfiles = Arrays.stream(VideoProfile.values())
+            availableProfiles = java.util.stream.Stream.of(VideoProfile.STANDARD, VideoProfile.TRACKING, VideoProfile.SLOW,
+                    VideoProfile.SUPER_SLOW, VideoProfile.ACTION, VideoProfile.HORIZON, VideoProfile.TIMELAPSE)
                 .filter(profile -> profile != VideoProfile.HORIZON || RollTrack.supported(this))
                 .filter(profile -> !profile.sizes(camera, id).isEmpty()).collect(Collectors.toList());
             if (!availableProfiles.contains(videoProfile)) setVideoProfile(VideoProfile.STANDARD);
@@ -1874,10 +2184,13 @@ public final class CameraX9PActivity extends Activity {
             standardSize = videoSize;
             standardFps = fps;
         }
+        if (tracker.selected) clearTracking();
         videoProfile = profile;
         if (profile == VideoProfile.STANDARD) {
             videoSize = standardSize;
             fps = standardFps;
+        } else if (profile == VideoProfile.TRACKING) {
+            fps = 30;
         } else {
             videoSize = profile == VideoProfile.SUPER_SLOW || profile == VideoProfile.TIMELAPSE
                 ? VideoOptions.FULL_HD : VideoOptions.UHD;
@@ -2096,6 +2409,7 @@ public final class CameraX9PActivity extends Activity {
 
     private void refreshPreview() {
         if (!resumed || capturing) return;
+        clearTracking();
         texture.setVisibility(reviewing ? View.INVISIBLE : View.VISIBLE);
         image.setVisibility(reviewing ? View.VISIBLE : View.GONE);
         if (reviewing) {
@@ -2171,11 +2485,7 @@ public final class CameraX9PActivity extends Activity {
             : galleryPreview.video() ? getString(R.string.open_photos_video) : getString(R.string.open_photos_photo));
     }
 
-    private void openColor() {
-        LinearLayout panel = landscape ? row() : column();
-        panel.setGravity(Gravity.TOP);
-        panel.setPadding(dp(20), dp(8), dp(20), dp(12));
-
+    private void openSettings() {
         LinearLayout monochromeCard = colorCard();
         Switch blackAndWhite = colorSwitch(getString(R.string.monochrome), monochrome);
         blackAndWhite.setOnCheckedChangeListener((button, enabled) -> {
@@ -2186,7 +2496,7 @@ public final class CameraX9PActivity extends Activity {
         monochromeCard.addView(label(getString(R.string.monochrome_scope), 12, MUTED, false));
 
         LinearLayout lutCard = colorCard();
-        lutCard.addView(label("LUT", 17, INK, true));
+
         TextView source = label(lutName == null ? getString(R.string.no_cube) : lutName, 13, MUTED, false);
         source.setMaxLines(1);
         source.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
@@ -2238,18 +2548,25 @@ public final class CameraX9PActivity extends Activity {
         review.setEnabled(original != null || (galleryPreview != null && galleryPreview.bitmap() != null));
         review.setAlpha(review.isEnabled() ? 1f : .45f);
 
-        panel.addView(monochromeCard, landscape ? new LinearLayout.LayoutParams(0, -2, .88f)
-            : new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams lutParams = landscape ? new LinearLayout.LayoutParams(0, -2, 1.42f)
-            : new LinearLayout.LayoutParams(-1, -2);
-        if (landscape) lutParams.setMarginStart(dp(12));
-        else lutParams.topMargin = dp(10);
-        panel.addView(lutCard, lutParams);
+        LinearLayout presetCard = colorCard();
+        populatePresetTab(presetCard);
+        TabHost host = new TabHost(this);
+        LinearLayout layout = column();
+        layout.setPadding(dp(12), 0, dp(12), dp(8));
+        host.addView(layout);
+        TabWidget tabs = new TabWidget(this);
+        tabs.setId(android.R.id.tabs);
+        layout.addView(tabs, new LinearLayout.LayoutParams(-1, dp(48)));
+        FrameLayout pages = new FrameLayout(this);
+        pages.setId(android.R.id.tabcontent);
+        layout.addView(pages, new LinearLayout.LayoutParams(-1, -2));
+        host.setup();
+        addSettingsTab(host, pages, "color", getString(R.string.color), monochromeCard);
+        addSettingsTab(host, pages, "lut", "LUT", lutCard);
+        addSettingsTab(host, pages, "presets", getString(R.string.presets_tab), presetCard);
 
-        ScrollView body = new ScrollView(this);
-        body.addView(panel);
-        AlertDialog shown = new AlertDialog.Builder(this).setTitle(getString(R.string.color))
-            .setView(body).setPositiveButton(getString(R.string.done), null).create();
+        AlertDialog shown = new AlertDialog.Builder(this).setTitle(R.string.settings_title)
+            .setView(host).setPositiveButton(getString(R.string.done), null).create();
         shown.setOnDismissListener(d -> { saveColorSettings(); updateControls(); if (reviewing) render(); });
         review.setOnClickListener(view -> { toggleReview(); shown.dismiss(); });
         importLut.setOnClickListener(view -> {
@@ -2282,6 +2599,20 @@ public final class CameraX9PActivity extends Activity {
         }
     }
 
+    private void addSettingsTab(TabHost host, FrameLayout pages, String key, String title, View content) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setId(View.generateViewId());
+        scroll.addView(content);
+        pages.addView(scroll);
+        TextView tab = label(title, 14, INK, true);
+        tab.setGravity(Gravity.CENTER);
+        android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_selected}, controlSurface(true));
+        background.addState(new int[0], controlSurface(false));
+        tab.setBackground(background);
+        host.addTab(host.newTabSpec(key).setIndicator(tab).setContent(scroll.getId()));
+    }
+
     private LinearLayout colorCard() {
         LinearLayout card = column();
         card.setBackground(luminousSurface(20, 0xe92e4052, 0xf0212e3d, 0x527b9cb8));
@@ -2304,9 +2635,19 @@ public final class CameraX9PActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putString("processSession", PROCESS_SESSION);
+        out.putBoolean("reloadPreset", reloadPreset);
+        writeCameraSettings(out);
+    }
+
+    private void writeCameraSettings(Bundle out) {
+        out.putInt("lastRearLens", lastRearLens);
+        out.putBoolean("centerSubject", centerSubject);
         out.putBoolean("video", recordingMode);
         out.putString("microphone", microphoneKey);
         out.putInt("photo", photoIndex);
+        out.putInt("videoDenoiseStrength", videoDenoiseStrength);
+        out.putInt("denoiseStrength", denoiseStrength);
         out.putInt("photoFile", photoFile);
         out.putInt("lapseIntervalMs", lapseIntervalMs);
         out.putBoolean("starLapse", starLapse);
@@ -2396,6 +2737,7 @@ public final class CameraX9PActivity extends Activity {
         VideoProfile captureProfile = recording ? videoProfile : VideoProfile.STANDARD;
         int photoFormat = effectivePhotoFormat();
         int fileFormat = photoFile;
+        int captureDenoise = recording ? videoDenoiseStrength : denoiseStrength;
         LutGrade captureGrade = recording || fileFormat != FILE_RAW ? exportGrade() : null;
         String caption = isPolaroid() ? polaroidCaption : null;
         String id = CAMERA_IDS[lensIndex];
@@ -2475,7 +2817,16 @@ public final class CameraX9PActivity extends Activity {
                 && fps == 60 && lensIndex == 0 && GpuCameraRelay.supportedDevice()) {
             config.putExtra("gpuRelay", true);
         }
-        VideoCameraSwitch switcher = recording && stop != null && canSwitchDuringVideo() ? new VideoCameraSwitch() : null;
+        boolean trackClip = trackingActive() && !monitorCadence;
+        SubjectFraming path = trackClip ? new SubjectFraming() : null;
+        capturePath = path;
+        if (trackClip) {
+            Integer orientation = currentCamera.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            int display = LivePreview.displayRotation(texture);
+            captureRotation = Math.floorMod((orientation == null ? 0 : orientation) +
+                (lensIndex == 3 ? display : -display) + manualRotation, 360);
+        }
+        VideoCameraSwitch switcher = !trackClip && recording && stop != null && canSwitchDuringVideo() ? new VideoCameraSwitch() : null;
         recordingCameraSwitch = switcher;
         recordingFront = lensIndex == 3;
         cameraSwitchButton.setEnabled(true);
@@ -2521,13 +2872,16 @@ public final class CameraX9PActivity extends Activity {
                 java.util.function.Consumer<Boolean> indicator = active -> runOnUiThread(() -> setRecordingIndicator(active));
                 result = burst
                     ? CaptureProbe.burst(this, config, release::get, report -> {
-                        exportPhoto(captureDirectory, report, photoFormat, fileFormat, caption, captureGrade, false);
+                        exportPhoto(captureDirectory, report, photoFormat, fileFormat, caption, captureGrade, captureDenoise, false);
                         int count = report.optInt("burstFrames") + 1;
                         runOnUiThread(() -> { if (!isDestroyed()) status.setText(getString(R.string.burst_count, count)); });
                     })
                     : monitorCadence
                     ? CaptureProbe.measureViewfinderCadence(this, config, videoViewfinder, indicator, () -> zoomRatio,
                         stop::get, captureMicrophone, previewInterval, pause::get)
+                    : trackClip
+                    ? CaptureProbe.recordTracked(this, config, videoViewfinder, indicator, () -> zoomRatio,
+                        stop::get, captureMicrophone, pause::get, () -> trackedFocus)
                     : switcher == null
                     ? CaptureProbe.run(this, config, videoViewfinder, indicator, recording ? () -> zoomRatio : null,
                         stop == null ? null : stop::get, captureMicrophone, pause == null ? null : pause::get)
@@ -2584,6 +2938,21 @@ public final class CameraX9PActivity extends Activity {
                         else if (report.optBoolean("switchInterrupted")) clipLabel = getString(R.string.clip_saved_partial_switch);
                         if (captureProfile == VideoProfile.TIMELAPSE) clipLabel = stars ? getString(R.string.stars_saved) : getString(R.string.lapse_saved);
                         try {
+                            if (path != null && path.hasSamples()) {
+                                try {
+                                    runOnUiThread(() -> {
+                                        status.setText(R.string.center_processing);
+                                        status.setVisibility(View.VISIBLE);
+                                    });
+                                    processed = File.createTempFile("centered-", ".mp4", captureDirectory);
+                                    VideoExport.write(this, clip, processed, List.of(path.effect(report.getLong("recordingStartedNs"))));
+                                    VideoExport.checkVideo(processed, outputWidth, outputHeight, report.optBoolean("audio"));
+                                    clip = processed;
+                                } catch (Exception failed) {
+                                    android.util.Log.w("CameraX9P", "Subject framing export failed", failed);
+                                    clipLabel = getString(R.string.original_saved);
+                                }
+                            }
                             if (rollTrack != null) {
                                 runOnUiThread(() -> {
                                     if (!isDestroyed()) {
@@ -2610,17 +2979,22 @@ public final class CameraX9PActivity extends Activity {
                                     clipLabel = getString(R.string.original_saved);
                                 }
                             }
-                            if (captureGrade != null) {
-                                showColorExport(captureGrade);
+                            if (captureGrade != null || captureDenoise > 0) {
+                                String effectLabel = captureGrade == null ? "" : captureGrade.label(this);
+                                if (captureDenoise > 0) {
+                                    if (!effectLabel.isEmpty()) effectLabel += " + ";
+                                    effectLabel += getString(R.string.video_denoise) + " " + captureDenoise + "%";
+                                }
+                                showColorExport(effectLabel);
                                 try {
                                     graded = File.createTempFile("graded-", ".mp4", captureDirectory);
-                                    VideoExport.write(this, clip, graded, captureGrade);
+                                    VideoExport.write(this, clip, graded, captureGrade, captureDenoise);
                                     VideoExport.checkVideo(graded, outputWidth, outputHeight, report.optBoolean("audio"));
                                     clip = graded;
-                                    clipLabel = getString(R.string.grade_applied, clipLabel, captureGrade.label(this));
+                                    clipLabel = getString(R.string.grade_applied, clipLabel, effectLabel);
                                 } catch (Exception failed) {
-                                    android.util.Log.w("CameraX9P", "Video LUT export failed", failed);
-                                    clipLabel = getString(R.string.grade_skipped, clipLabel, captureGrade.label(this));
+                                    android.util.Log.w("CameraX9P", "Video effects export failed", failed);
+                                    clipLabel = getString(R.string.grade_skipped, clipLabel, effectLabel);
                                 }
                             }
                             try {
@@ -2646,7 +3020,7 @@ public final class CameraX9PActivity extends Activity {
                             + Math.round(report.getDouble("measuredFps")) + " fps";
                     }
                     else {
-                        PhotoResult photo = exportPhoto(captureDirectory, report, photoFormat, fileFormat, caption, captureGrade, true);
+                        PhotoResult photo = exportPhoto(captureDirectory, report, photoFormat, fileFormat, caption, captureGrade, captureDenoise, true);
                         message = photo.message();
                         bitmap = photo.thumbnail();
                     }
@@ -2686,24 +3060,25 @@ public final class CameraX9PActivity extends Activity {
     private record PhotoResult(String message, Bitmap thumbnail) {}
 
     private PhotoResult exportPhoto(File directory, JSONObject report, int photoFormat, int fileFormat, String caption,
-            LutGrade grade, boolean single) throws IOException, org.json.JSONException {
+            LutGrade grade, int strength, boolean single) throws IOException, org.json.JSONException {
         File source = new File(directory, "capture-test.jpg");
         File reframed = null;
         try {
             File output = source;
             int rotation = report.getInt("rotation");
             boolean graded = false;
-            if (fileFormat != FILE_RAW && (photoFormat != 0 || rotation != 0 || grade != null)) {
+
+            if (fileFormat != FILE_RAW && (photoFormat != 0 || rotation != 0 || grade != null || strength > 0)) {
                 PhotoGeometry.Crop crop = photoCrop(report, photoFormat);
                 reframed = File.createTempFile("reframed-", ".jpg", directory);
-                if (single && grade != null) showColorExport(grade);
+                if (single && grade != null) showColorExport(grade.label(this));
                 try {
-                    PhotoExport.reframe(source, reframed, crop, rotation, caption, grade);
+                    PhotoExport.reframe(source, reframed, crop, rotation, caption, grade, strength);
                     graded = grade != null;
                 } catch (IOException | RuntimeException failed) {
                     if (grade == null) throw failed;
                     android.util.Log.w("CameraX9P", "Photo LUT export failed", failed);
-                    PhotoExport.reframe(source, reframed, crop, rotation, caption, null);
+                    PhotoExport.reframe(source, reframed, crop, rotation, caption, null, strength);
                 }
                 PhotoExport.preserveExif(source, reframed, report);
                 output = reframed;
@@ -2764,6 +3139,7 @@ public final class CameraX9PActivity extends Activity {
         int format = effectivePhotoFormat();
         String caption = isPolaroid() ? polaroidCaption : null;
         LutGrade grade = exportGrade();
+        int bracketDenoise = denoiseStrength;
         Intent config = new Intent().putExtra("camera", CAMERA_IDS[lensIndex]).putExtra("width", 4096)
             .putExtra("height", 3072).putExtra("displayRotation", LivePreview.displayRotation(texture))
             .putExtra("manualRotation", manualRotation).putExtra("zoomRatio", zoomRatio);
@@ -2794,11 +3170,11 @@ public final class CameraX9PActivity extends Activity {
                     File jpeg = File.createTempFile("bracket-", ".jpg", captureDirectory);
                     exports.add(jpeg);
                     int rotation = report.getInt("rotation");
-                    if (format == 0 && rotation == 0 && grade == null) {
+                    if (format == 0 && rotation == 0 && grade == null && bracketDenoise == 0) {
                         java.nio.file.Files.copy(source.toPath(), jpeg.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                         PhotoExport.preserveExif(source, jpeg, report);
                     } else {
-                        PhotoExport.reframe(source, jpeg, photoCrop(report, format), rotation, caption, grade);
+                        PhotoExport.reframe(source, jpeg, photoCrop(report, format), rotation, caption, grade, bracketDenoise);
                         PhotoExport.preserveExif(source, jpeg, report);
                     }
                     int progress = exports.size();
@@ -2907,10 +3283,10 @@ public final class CameraX9PActivity extends Activity {
         texture.setLayerPaint(filter);
     }
 
-    private void showColorExport(LutGrade grade) {
+    private void showColorExport(String effectLabel) {
         runOnUiThread(() -> {
             if (isDestroyed()) return;
-            status.setText(getString(R.string.grading, grade.label(this)));
+            status.setText(getString(R.string.grading, effectLabel));
             status.setVisibility(View.VISIBLE);
         });
     }
@@ -3112,8 +3488,13 @@ public final class CameraX9PActivity extends Activity {
         hideZoomPanel();
         if (isDestroyed()) return;
         if (active && !cleanRecording) recordingStartedAt = android.os.SystemClock.elapsedRealtime();
-        if (!active) recordingStartedAt = 0;
+        if (!active) {
+            recordingStartedAt = 0;
+            capturePath = null;
+            clearTracking();
+        }
         cleanRecording = active;
+        updateCenterSwitch();
         controls.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
         updateViewfinderArea();
         updateZebra();
@@ -3173,6 +3554,8 @@ public final class CameraX9PActivity extends Activity {
     };
 
     @Override protected void onPause() {
+        hideCenterNotice();
+        clearTracking();
         if (recordingPaused != null) recordingPaused.set(true);
         hideZoomPanel();
         cancelSelfTimer();

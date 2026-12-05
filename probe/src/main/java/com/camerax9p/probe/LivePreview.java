@@ -31,6 +31,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
     interface Listener {
         void onWaiting();
         void onFrame();
+        void onPreviewUpdate();
         void onError();
         void onFraming(Rect frame, Rect mount);
     }
@@ -63,6 +64,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
     private boolean focusSupported;
     private boolean continuousFocusSupported;
     private FocusPoint focusPoint;
+    private float focusZoom = 1f;
     private Float manualFocus;
     private Float measuredFocus;
     private boolean focusMagnified;
@@ -320,7 +322,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
         transform();
     }
 
-    FocusPoint focusPoint() { return focusPoint; }
+    FocusPoint focusPoint() { return focusPoint == null ? null : focusPoint.atZoom(focusZoom, zoomRatio); }
 
     Float measuredFocus() { return measuredFocus; }
 
@@ -387,6 +389,9 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
         if (repeating == null || session == null || !cameraId.equals(requestedId)) return;
         try {
             repeating.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio);
+            if (focusPoint != null) {
+                focusPoint().apply(repeating, activeSensor, repeating.get(CaptureRequest.CONTROL_AF_MODE));
+            }
             session.setRepeatingRequest(repeating.build(), repeatingCallback, main);
         } catch (CameraAccessException | IllegalArgumentException | IllegalStateException error) {
             failed(generation);
@@ -406,6 +411,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
             throws android.hardware.camera2.CameraAccessException {
         CaptureRequest.Builder automatic = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
         automatic.addTarget(target);
+        CameraAdjustments.applyFastNoiseReduction(automatic, cameraProperties);
         if (continuousFocusSupported) {
             automatic.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
         }
@@ -446,6 +452,18 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
     boolean focusAt(float x, float y, Consumer<Boolean> finished) {
         if (manualFocus != null || session == null || repeating == null || !focusSupported
                 || !frameBounds.contains((int) x, (int) y)) return false;
+        FocusPoint point = pointAt(x, y);
+        return lockFocus(point, finished);
+    }
+
+    FocusPoint streamPoint(float x, float y) {
+        float[] position = {x, y};
+        touchToSensor.mapPoints(position);
+        return new FocusPoint(position[0], position[1]);
+    }
+
+    FocusPoint pointAt(float x, float y) {
+        if (activeSensor == null) return null;
         float[] position = {x, y};
         touchToSensor.mapPoints(position);
         RectF stream = new RectF(sensorCrop == null ? activeSensor : sensorCrop);
@@ -455,9 +473,25 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
         } else {
             stream.inset(0, (stream.height() - stream.width() / streamAspect) / 2);
         }
-        FocusPoint point = new FocusPoint(
+        return new FocusPoint(
             (stream.left + position[0] * stream.width() - activeSensor.left) / activeSensor.width(),
             (stream.top + position[1] * stream.height() - activeSensor.top) / activeSensor.height());
+    }
+
+    void follow(FocusPoint point) {
+        if (!hasFocusControl() || manualFocus != null || point == null) return;
+        try {
+            point.apply(repeating, activeSensor, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            repeating.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
+            session.setRepeatingRequest(repeating.build(), repeatingCallback, main);
+            focusPoint = point;
+            focusZoom = zoomRatio;
+        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException ignored) {
+            // Continue visual tracking if the lens rejects a moving AF region.
+        }
+    }
+
+    private boolean lockFocus(FocusPoint point, Consumer<Boolean> finished) {
         int token = ++focusGeneration;
         CameraCaptureSession current = session;
         try {
@@ -484,6 +518,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
             current.setRepeatingRequest(repeating.build(), results, main);
             repeatingCallback = results;
             focusPoint = point;
+            focusZoom = zoomRatio;
             main.postDelayed(() -> {
                 if (token != focusGeneration) return;
                 focusGeneration++;
@@ -505,6 +540,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
         return true;
     }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+        listener.onPreviewUpdate();
         if (firstFrame) {
             firstFrame = false;
             listener.onFrame();

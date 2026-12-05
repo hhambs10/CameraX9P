@@ -212,4 +212,24 @@
     <string name="recording_interrupted">Grabación interrumpida</string>
     <string name="profile_max_fps">%1$s · máx. %2$d fps</string>
     <string name="reset_menu_setting">Restablecer %1$s</string>
+    <string name="track_subject">Seguir sujeto</string>
+    <string name="center_notice_on">Centrado del sujeto: activado</string>
+    <string name="center_notice_off">Centrado del sujeto: desactivado</string>
+    <string name="center_subject">Centrar el sujeto en el vídeo guardado</string>
+    <string name="tracking_hint">Toca un sujeto para seguirlo</string>
+    <string name="center_processing">Centrando el sujeto…</string>
+    <string name="photo_denoise">Reducción de ruido JPEG</string>
+    <string name="video_denoise">Reducción de ruido de vídeo</string>
+    <string name="camera_presets">Preajustes de cámara</string>
+    <string name="preset_create">Guardar ajustes actuales</string>
+    <string name="preset_active">%1$s · activo al iniciar</string>
+    <string name="preset_disable">Desactivar preajuste al iniciar</string>
+    <string name="preset_name">Nombre del preajuste</string>
+    <string name="preset_save">Guardar y activar</string>
+    <string name="preset_name_error">Introduce un nombre nuevo</string>
+    <string name="preset_apply">Aplicar y usar al iniciar</string>
+    <string name="preset_update">Actualizar con los ajustes actuales y activar</string>
+    <string name="preset_delete">Eliminar preajuste</string>
+    <string name="preset_error">No se pudo acceder al preajuste</string>
+    <string name="presets_tab">Preajustes</string>
 </resources>

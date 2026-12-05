@@ -221,4 +221,25 @@
     <string name="recording_interrupted">Recording interrupted</string>
     <string name="profile_max_fps">%1$s · max %2$d fps</string>
     <string name="reset_menu_setting">Reset %1$s</string>
+    <string name="track_subject">Track subject</string>
+    <string name="center_notice_on">Subject centering: on</string>
+    <string name="center_notice_off">Subject centering: off</string>
+    <string name="center_subject">Keep subject centered in saved video</string>
+    <string name="tracking_hint">Tap a subject to track it</string>
+    <string name="center_processing">Centering subject…</string>
+    <string name="photo_denoise">JPEG noise reduction</string>
+    <string name="video_denoise">Video noise reduction</string>
+    <string name="camera_presets">Camera presets</string>
+    <string name="preset_create">Save current settings as preset</string>
+    <string name="preset_active">%1$s · active at startup</string>
+    <string name="preset_disable">Disable startup preset</string>
+    <string name="preset_name">Preset name</string>
+    <string name="preset_save">Save and activate</string>
+    <string name="preset_name_error">Enter a new, non-empty name</string>
+    <string name="preset_apply">Apply and use at startup</string>
+    <string name="preset_update">Update with current settings and activate</string>
+    <string name="preset_delete">Delete preset</string>
+    <string name="preset_error">Could not access the preset</string>
+    <string name="settings_title" translatable="false">Settings</string>
+    <string name="presets_tab">Presets</string>
 </resources>

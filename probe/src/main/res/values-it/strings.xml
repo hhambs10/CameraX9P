@@ -211,4 +211,24 @@
     <string name="recording_interrupted">Registrazione interrotta</string>
     <string name="profile_max_fps">%1$s · max %2$d fps</string>
     <string name="reset_menu_setting">Ripristina %1$s</string>
+    <string name="track_subject">Traccia soggetto</string>
+    <string name="center_notice_on">Centratura soggetto: attiva</string>
+    <string name="center_notice_off">Centratura soggetto: disattiva</string>
+    <string name="center_subject">Mantieni centrato nel video salvato</string>
+    <string name="tracking_hint">Tocca un soggetto per seguirlo</string>
+    <string name="center_processing">Centratura del soggetto…</string>
+    <string name="photo_denoise">Riduzione rumore JPEG</string>
+    <string name="video_denoise">Riduzione rumore video</string>
+    <string name="camera_presets">Preset fotocamera</string>
+    <string name="preset_create">Salva impostazioni come preset</string>
+    <string name="preset_active">%1$s · attivo all’avvio</string>
+    <string name="preset_disable">Disattiva preset all’avvio</string>
+    <string name="preset_name">Nome del preset</string>
+    <string name="preset_save">Salva e attiva</string>
+    <string name="preset_name_error">Inserisci un nome nuovo e non vuoto</string>
+    <string name="preset_apply">Applica e usa all’avvio</string>
+    <string name="preset_update">Aggiorna con le impostazioni attuali e attiva</string>
+    <string name="preset_delete">Elimina preset</string>
+    <string name="preset_error">Impossibile accedere al preset</string>
+    <string name="presets_tab">Preset</string>
 </resources>

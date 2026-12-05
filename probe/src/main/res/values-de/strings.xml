@@ -210,4 +210,24 @@
     <string name="recording_interrupted">Aufnahme unterbrochen</string>
     <string name="profile_max_fps">%1$s · bis %2$d fps</string>
     <string name="reset_menu_setting">%1$s zurücksetzen</string>
+    <string name="track_subject">Motiv verfolgen</string>
+    <string name="center_notice_on">Motivzentrierung: aktiv</string>
+    <string name="center_notice_off">Motivzentrierung: aus</string>
+    <string name="center_subject">Motiv im gespeicherten Video zentrieren</string>
+    <string name="tracking_hint">Zum Verfolgen auf ein Motiv tippen</string>
+    <string name="center_processing">Motiv wird zentriert…</string>
+    <string name="photo_denoise">JPEG-Rauschreduzierung</string>
+    <string name="video_denoise">Video-Rauschreduzierung</string>
+    <string name="camera_presets">Kameravoreinstellungen</string>
+    <string name="preset_create">Aktuelle Einstellungen speichern</string>
+    <string name="preset_active">%1$s · beim Start aktiv</string>
+    <string name="preset_disable">Startvorgabe deaktivieren</string>
+    <string name="preset_name">Name der Vorgabe</string>
+    <string name="preset_save">Speichern und aktivieren</string>
+    <string name="preset_name_error">Neuen Namen eingeben</string>
+    <string name="preset_apply">Anwenden und beim Start verwenden</string>
+    <string name="preset_update">Mit aktuellen Einstellungen aktualisieren und aktivieren</string>
+    <string name="preset_delete">Vorgabe löschen</string>
+    <string name="preset_error">Zugriff auf Vorgabe fehlgeschlagen</string>
+    <string name="presets_tab">Vorgaben</string>
 </resources>

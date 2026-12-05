@@ -212,4 +212,24 @@
     <string name="recording_interrupted">Enregistrement interrompu</string>
     <string name="profile_max_fps">%1$s · max. %2$d fps</string>
     <string name="reset_menu_setting">Réinitialiser %1$s</string>
+    <string name="track_subject">Suivre le sujet</string>
+    <string name="center_notice_on">Centrage du sujet : activé</string>
+    <string name="center_notice_off">Centrage du sujet : désactivé</string>
+    <string name="center_subject">Centrer le sujet dans la vidéo enregistrée</string>
+    <string name="tracking_hint">Touchez un sujet pour le suivre</string>
+    <string name="center_processing">Centrage du sujet…</string>
+    <string name="photo_denoise">Réduction du bruit JPEG</string>
+    <string name="video_denoise">Réduction du bruit vidéo</string>
+    <string name="camera_presets">Préréglages caméra</string>
+    <string name="preset_create">Enregistrer les réglages actuels</string>
+    <string name="preset_active">%1$s · actif au démarrage</string>
+    <string name="preset_disable">Désactiver le préréglage au démarrage</string>
+    <string name="preset_name">Nom du préréglage</string>
+    <string name="preset_save">Enregistrer et activer</string>
+    <string name="preset_name_error">Saisissez un nouveau nom</string>
+    <string name="preset_apply">Appliquer et utiliser au démarrage</string>
+    <string name="preset_update">Actualiser avec les réglages actuels et activer</string>
+    <string name="preset_delete">Supprimer le préréglage</string>
+    <string name="preset_error">Préréglage inaccessible</string>
+    <string name="presets_tab">Préréglages</string>
 </resources>

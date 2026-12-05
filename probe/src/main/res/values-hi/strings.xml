@@ -210,4 +210,24 @@
     <string name="recording_interrupted">रिकॉर्डिंग बाधित हुई</string>
     <string name="profile_max_fps">%1$s · अधिकतम %2$d fps</string>
     <string name="reset_menu_setting">%1$s रीसेट करें</string>
+    <string name="track_subject">विषय को ट्रैक करें</string>
+    <string name="center_notice_on">विषय केंद्रण: चालू</string>
+    <string name="center_notice_off">विषय केंद्रण: बंद</string>
+    <string name="center_subject">सहेजे गए वीडियो में विषय को केंद्र में रखें</string>
+    <string name="tracking_hint">ट्रैक करने के लिए विषय पर टैप करें</string>
+    <string name="center_processing">विषय को केंद्र में रखा जा रहा है…</string>
+    <string name="photo_denoise">JPEG नॉइज़ रिडक्शन</string>
+    <string name="video_denoise">वीडियो नॉइज़ रिडक्शन</string>
+    <string name="camera_presets">कैमरा प्रीसेट</string>
+    <string name="preset_create">मौजूदा सेटिंग प्रीसेट में सहेजें</string>
+    <string name="preset_active">%1$s · शुरू होने पर सक्रिय</string>
+    <string name="preset_disable">शुरुआती प्रीसेट बंद करें</string>
+    <string name="preset_name">प्रीसेट का नाम</string>
+    <string name="preset_save">सहेजें और सक्रिय करें</string>
+    <string name="preset_name_error">एक नया नाम दर्ज करें</string>
+    <string name="preset_apply">लागू करें और शुरू होने पर उपयोग करें</string>
+    <string name="preset_update">मौजूदा सेटिंग से अपडेट और सक्रिय करें</string>
+    <string name="preset_delete">प्रीसेट हटाएँ</string>
+    <string name="preset_error">प्रीसेट उपलब्ध नहीं है</string>
+    <string name="presets_tab">प्रीसेट</string>
 </resources>

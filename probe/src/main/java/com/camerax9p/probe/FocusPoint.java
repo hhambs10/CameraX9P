@@ -8,6 +8,12 @@ import android.hardware.camera2.params.MeteringRectangle;
 import java.util.Arrays;
 
 record FocusPoint(float x, float y) {
+    FocusPoint atZoom(float from, float to) {
+        if (from == to) return this;
+        float scale = to / from;
+        return new FocusPoint(.5f + (x - .5f) * scale, .5f + (y - .5f) * scale);
+    }
+
     static boolean supported(CameraCharacteristics camera) {
         Integer regions = camera.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF);
         int[] modes = camera.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);

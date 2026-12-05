@@ -27,17 +27,17 @@ final class PhotoExport {
     private PhotoExport() {}
 
     static void reframe(File source, File destination, PhotoGeometry.Crop crop, int rotation, String caption,
-            LutGrade grade) throws IOException {
+            LutGrade grade, int strength) throws IOException {
         BitmapRegionDecoder decoder = BitmapRegionDecoder.newInstance(source.getPath());
         if (decoder == null) throw new IOException("JPEG non leggibile");
         try {
             Rect region = new Rect(crop.left, crop.top, crop.left + crop.width, crop.top + crop.height);
             BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inMutable = grade != null;
+            options.inMutable = grade != null || strength > 0;
             if (grade != null) options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
             Bitmap bitmap = decoder.decodeRegion(region, options);
             if (bitmap == null) throw new IOException("Ritaglio non riuscito");
-            if (grade != null && !bitmap.isMutable()) {
+            if (options.inMutable && !bitmap.isMutable()) {
                 Bitmap decoded = bitmap;
                 try {
                     bitmap = decoded.copy(Bitmap.Config.ARGB_8888, true);
@@ -48,6 +48,7 @@ final class PhotoExport {
             }
             Bitmap output = bitmap;
             try {
+                if (strength > 0) PhotoNoiseReduction.apply(bitmap, strength);
                 if (grade != null) grade.apply(bitmap);
                 if (caption != null) {
                     output = mountPolaroid(bitmap, rotation, caption);

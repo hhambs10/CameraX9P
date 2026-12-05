@@ -29,13 +29,13 @@ import java.util.function.BooleanSupplier;
 final class CaptureProbe {
     static String measureVideoCadence(Context context, Intent intent, Surface preview, boolean hevc, int seconds) {
         VideoDiagnostic diagnostic = new VideoDiagnostic(hevc, 1000L * Math.max(5, Math.min(seconds, 90)), 2);
-        return run(context, intent, preview, recording -> {}, null, null, null, null, diagnostic, () -> false);
+        return run(context, intent, preview, recording -> {}, null, null, null, null, diagnostic, () -> false, null);
     }
 
     static String measureViewfinderCadence(Context context, Intent intent, Surface preview, Consumer<Boolean> recordingState,
             Supplier<Float> zoom, BooleanSupplier stop, String microphone, int previewInterval, BooleanSupplier paused) {
         return run(context, intent, preview, recordingState, zoom, stop, microphone, null,
-            new VideoDiagnostic(false, 0, previewInterval), paused);
+            new VideoDiagnostic(false, 0, previewInterval), paused, null);
     }
 
     private record VideoDiagnostic(boolean hevc, long durationMs, int previewInterval) {}
@@ -126,7 +126,7 @@ final class CaptureProbe {
     }
 
     static String burst(Context context, Intent intent, BooleanSupplier released, PhotoSink sink) {
-        return run(context, intent, null, recording -> {}, null, released, null, sink, null, () -> false);
+        return run(context, intent, null, recording -> {}, null, released, null, sink, null, () -> false, null);
     }
 
     static String run(Context context, Intent intent) {
@@ -159,12 +159,18 @@ final class CaptureProbe {
     static String run(Context context, Intent intent, Surface liveVideoPreview, Consumer<Boolean> recordingState,
             Supplier<Float> recordingZoom, BooleanSupplier stopRecording, String microphoneKey, BooleanSupplier paused) {
         return run(context, intent, liveVideoPreview, recordingState, recordingZoom, stopRecording, microphoneKey,
-            null, null, paused == null ? () -> false : paused);
+            null, null, paused == null ? () -> false : paused, null);
+    }
+
+    static String recordTracked(Context context, Intent intent, Surface preview, Consumer<Boolean> state,
+            Supplier<Float> zoom, BooleanSupplier stop, String microphone, BooleanSupplier paused,
+            Supplier<FocusPoint> subject) {
+        return run(context, intent, preview, state, zoom, stop, microphone, null, null, paused, subject);
     }
 
     private static String run(Context context, Intent intent, Surface liveVideoPreview, Consumer<Boolean> recordingState,
             Supplier<Float> recordingZoom, BooleanSupplier stopRecording, String microphoneKey, PhotoSink burstSink,
-            VideoDiagnostic diagnostic, BooleanSupplier paused) {
+            VideoDiagnostic diagnostic, BooleanSupplier paused, Supplier<FocusPoint> subject) {
         HandlerThread thread = new HandlerThread("camera-callback"); thread.start();
         Handler handler = new Handler(thread.getLooper());
         CameraDevice device = null;
@@ -427,6 +433,7 @@ final class CaptureProbe {
             checkRecordingActive(paused);
             CaptureRequest.Builder request = device.createCaptureRequest(video ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_STILL_CAPTURE);
             request.addTarget(surface);
+            if (video && !highSpeed) CameraAdjustments.applyFastNoiseReduction(request, properties);
             if (rawReader != null) request.addTarget(rawReader.getSurface());
             if (video && cameraPreview != null) request.addTarget(cameraPreview);
             if (video && videoPreview != null) request.addTarget(videoPreview.getSurface());
@@ -538,18 +545,29 @@ final class CaptureProbe {
                 }
                 boolean liveZoom = recordingZoom != null && zoomRange != null && !highSpeed;
                 float lastZoom = zoom == null ? 1f : zoom;
+                float initialZoom = lastZoom;
                 long minimumMs = timeLapse ? 3L * lapseIntervalMs : 650;
                 long holdMs = diagnostic == null || liveZoom ? 3500 : diagnostic.durationMs();
+                int[] modes = properties.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+                boolean trackFocus = subject != null && activeSensor != null && FocusPoint.supported(properties)
+                    && modes != null && java.util.Arrays.stream(modes).anyMatch(m -> m == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+                FocusPoint applied = focus;
                 while (!paused.getAsBoolean()) {
                     long now = SystemClock.elapsedRealtime();
                     if (relay != null && relay.interrupted()) break;
                     if (stopRecording == null ? now - captureWindowStarted >= holdMs
                             : now - recordingStarted >= minimumMs && stopRecording.getAsBoolean()) break;
                     Thread.sleep(50);
-                    if (!liveZoom || paused.getAsBoolean()) continue;
-                    float next = zoomRange.clamp(recordingZoom.get());
-                    if (next == lastZoom) continue;
-                    request.set(CaptureRequest.CONTROL_ZOOM_RATIO, next);
+                    if (paused.getAsBoolean()) continue;
+                    float next = liveZoom ? zoomRange.clamp(recordingZoom.get()) : lastZoom;
+                    FocusPoint target = trackFocus ? subject.get() : focus == null ? null : focus.atZoom(initialZoom, next);
+                    if (next == lastZoom && java.util.Objects.equals(target, applied)) continue;
+                    if (next != lastZoom) request.set(CaptureRequest.CONTROL_ZOOM_RATIO, next);
+                    if (!java.util.Objects.equals(target, applied)) {
+                        if (target == null) request.set(CaptureRequest.CONTROL_AF_REGIONS, null);
+                        else target.apply(request, activeSensor, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+                        applied = target;
+                    }
                     submitVideo(session, request, cameraPreview, fps,
                         diagnostic == null ? 2 : diagnostic.previewInterval(), callback, handler);
                     lastZoom = next;

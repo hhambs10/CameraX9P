@@ -17,6 +17,8 @@ final class ZoomRuler extends SeekBar {
     private final float density;
     private final IntConsumer onDrag;
     private boolean dragging;
+    private float startPosition;
+    private int startProgress;
 
     ZoomRuler(Context context, boolean vertical, int accent, IntConsumer onDrag) {
         super(context);
@@ -64,7 +66,8 @@ final class ZoomRuler extends SeekBar {
                 dragging = true;
                 getParent().requestDisallowInterceptTouchEvent(true);
                 setPressed(true);
-                trackTouch(event);
+                startPosition = touchPosition(event);
+                startProgress = getProgress();
             }
             case MotionEvent.ACTION_MOVE -> trackTouch(event);
             case MotionEvent.ACTION_UP -> {
@@ -78,9 +81,13 @@ final class ZoomRuler extends SeekBar {
         return true;
     }
 
+    private float touchPosition(MotionEvent event) {
+        return vertical ? getHeight() - event.getY() : event.getX();
+    }
+
     private void trackTouch(MotionEvent event) {
-        float position = vertical ? getHeight() - event.getY() : event.getX();
-        int progress = Math.round((position - inset) / trackLength() * getMax());
+        int progress = startProgress + Math.round((touchPosition(event) - startPosition) / trackLength() * getMax());
+        if (progress == getProgress()) return;
         onDrag.accept(Math.max(0, Math.min(getMax(), progress)));
     }
 

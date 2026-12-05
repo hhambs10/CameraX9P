@@ -40,8 +40,11 @@ final class VideoExport {
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)));
     }
 
-    static void write(Context context, File source, File destination, LutGrade grade) throws Exception {
-        write(context, source, destination, grade.videoEffects());
+    static void write(Context context, File source, File destination, LutGrade grade, int strength) throws Exception {
+        List<Effect> effects = new ArrayList<>();
+        if (strength > 0) effects.add(new VideoNoiseReduction(strength));
+        if (grade != null) effects.addAll(grade.videoEffects());
+        write(context, source, destination, effects);
     }
 
     static void join(Context context, List<File> clips, File destination, int width, int height) throws Exception {
@@ -76,7 +79,7 @@ final class VideoExport {
         }
     }
 
-    private static void write(Context context, File source, File destination, List<Effect> effects) throws Exception {
+    static void write(Context context, File source, File destination, List<Effect> effects) throws Exception {
         EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
             .setEffects(new Effects(List.of(), effects)).build();
         Composition composition = new Composition.Builder(new EditedMediaItemSequence.Builder(item).build()).build();

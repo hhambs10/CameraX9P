@@ -10,6 +10,14 @@ record CameraAdjustments(int ev, int contrast, int iso, long shutterNs, int flas
     static final int OFF = 0, AUTO = 1, ON = 2, TORCH = 3;
     static final CameraAdjustments DEFAULT = new CameraAdjustments(0, 0, 0, 0, OFF);
 
+    static void applyFastNoiseReduction(CaptureRequest.Builder request, CameraCharacteristics camera) {
+        int[] modes = camera.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES);
+        if (modes == null || !camera.getAvailableCaptureRequestKeys().contains(CaptureRequest.NOISE_REDUCTION_MODE)) return;
+        if (Arrays.stream(modes).anyMatch(mode -> mode == CaptureRequest.NOISE_REDUCTION_MODE_FAST)) {
+            request.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST);
+        }
+    }
+
     static boolean supportsContrast(CameraCharacteristics camera) {
         int[] modes = camera.get(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES);
         return modes != null && Arrays.stream(modes).anyMatch(
