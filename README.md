@@ -2,7 +2,9 @@
 
 An Android camera built for the OPPO Find X9 Pro.
 
-[![Download APK](https://img.shields.io/badge/Download-APK-167447?style=for-the-badge)](https://github.com/hhambs10/CameraX9P/releases)
+[![Download APK – v0.23-beta](https://img.shields.io/badge/Download_APK-v0.23--beta-167447?style=for-the-badge)](https://github.com/hhambs10/CameraX9P/releases/download/v0.23-beta/CameraX9P-0.23.apk)
+
+[Release notes and checksum](https://github.com/hhambs10/CameraX9P/releases/tag/v0.23-beta)
 
 Version **0.23** adds smoother zoom controls, optional noise reduction for JPEG and video, and camera presets you can recall at startup. See the [changelog](CHANGELOG.md). The app was tested on the Find X9 Pro (CPH2791) with ColorOS 17. Camera, lens and recording options depend on the capabilities available to Android on each device.
 
