@@ -242,4 +242,11 @@
     <string name="preset_error">Could not access the preset</string>
     <string name="settings_title" translatable="false">Settings</string>
     <string name="presets_tab">Presets</string>
+    <string name="dynamic_range">Dynamic range · %1$s</string>
+    <string name="hdr_unavailable">HDR unavailable for this lens or size</string>
+    <string name="hdr_video_mode">Use Standard video at 30 or 60 fps with a supported HEVC size</string>
+    <string name="hdr_photo_mode">Use 4:3 or 16:9 JPEG with bracketing off</string>
+    <string name="hdr_effects">For HDR, turn off monochrome, LUT export and noise reduction</string>
+    <string name="hdr_failed">HDR capture failed. Try SDR.</string>
+    <string name="hdr_unverified">HDR unverified</string>
 </resources>

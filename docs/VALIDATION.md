@@ -1,5 +1,9 @@
 # CameraX9P beta validation
 
+## 0.24 beta
+
+Tested on OPPO Find X9 Pro with a 4096 × 3072 Ultra HDR JPEG, a standard SDR JPEG and HLG video including 4K at 30 and 60 fps. Android release build and lint passed, along with 46 core checks.
+
 ## 0.23 beta
 
 The signed 0.23 APK (version code 23) was installed over 0.22 on the Find X9 Pro (CPH2791). The app opened and showed the new viewfinder settings button. Both APKs use the same release certificate.

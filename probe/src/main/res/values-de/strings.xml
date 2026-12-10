@@ -230,4 +230,11 @@
     <string name="preset_delete">Vorgabe löschen</string>
     <string name="preset_error">Zugriff auf Vorgabe fehlgeschlagen</string>
     <string name="presets_tab">Vorgaben</string>
+    <string name="dynamic_range">Dynamikumfang · %1$s</string>
+    <string name="hdr_unavailable">HDR für dieses Objektiv oder diese Auflösung nicht verfügbar</string>
+    <string name="hdr_video_mode">Standardvideo mit 30 oder 60 fps und passender HEVC-Auflösung wählen</string>
+    <string name="hdr_photo_mode">JPEG 4:3 oder 16:9 ohne Belichtungsreihe wählen</string>
+    <string name="hdr_effects">Für HDR Schwarzweiß, LUT-Export und Rauschreduzierung deaktivieren</string>
+    <string name="hdr_failed">HDR-Aufnahme fehlgeschlagen. SDR versuchen.</string>
+    <string name="hdr_unverified">HDR ungeprüft</string>
 </resources>

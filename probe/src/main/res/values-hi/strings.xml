@@ -230,4 +230,11 @@
     <string name="preset_delete">प्रीसेट हटाएँ</string>
     <string name="preset_error">प्रीसेट उपलब्ध नहीं है</string>
     <string name="presets_tab">प्रीसेट</string>
+    <string name="dynamic_range">डायनामिक रेंज · %1$s</string>
+    <string name="hdr_unavailable">इस लेंस या रिज़ॉल्यूशन पर HDR उपलब्ध नहीं है</string>
+    <string name="hdr_video_mode">समर्थित HEVC रिज़ॉल्यूशन पर 30 या 60 fps मानक वीडियो चुनें</string>
+    <string name="hdr_photo_mode">ब्रैकेटिंग बंद करके JPEG 4:3 या 16:9 चुनें</string>
+    <string name="hdr_effects">HDR के लिए ब्लैक एंड व्हाइट, LUT एक्सपोर्ट और नॉइज़ रिडक्शन बंद करें</string>
+    <string name="hdr_failed">HDR कैप्चर विफल। SDR आज़माएँ।</string>
+    <string name="hdr_unverified">HDR की पुष्टि नहीं हुई</string>
 </resources>

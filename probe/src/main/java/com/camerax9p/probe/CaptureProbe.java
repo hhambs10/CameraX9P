@@ -193,7 +193,10 @@ final class CaptureProbe {
         int lapseIntervalMs = video ? intent.getIntExtra("lapseIntervalMs", 0) : 0;
         boolean maximum = intent.getBooleanExtra("maximum", false);
         int format = intent.getIntExtra("format", ImageFormat.JPEG);
-        boolean modern = intent.getBooleanExtra("modern",false);
+        boolean hdr = intent.getBooleanExtra("hdr", false);
+        boolean hlg = hdr && video;
+        if (hdr && !video) format = ImageFormat.JPEG_R;
+        boolean modern = hlg || intent.getBooleanExtra("modern",false);
         String physical = intent.getStringExtra("physical");
         File captureDirectory = CaptureFiles.directory(context, intent);
         File output = new File(captureDirectory, "capture-test." + (video ? "mp4" : "jpg"));
@@ -216,6 +219,9 @@ final class CaptureProbe {
             android.util.Size dngSize = dng ? RawPhoto.size(properties) : null;
             if (dng && (dngSize == null || maximum || modern || format != ImageFormat.JPEG)) {
                 throw new IllegalArgumentException("RAW DNG unavailable for this camera configuration");
+            }
+            if (hdr && !(video ? HdrCapture.hlg(properties) : HdrCapture.ultraJpeg(properties, width, height))) {
+                throw new IllegalArgumentException("Unsupported HDR capture");
             }
             boolean highSpeed = video && fps >= 120;
             boolean useRelay = video && !highSpeed && !modern && liveVideoPreview != null
@@ -307,8 +313,10 @@ final class CaptureProbe {
                 if (slowMotion) recorder.setCaptureRate(fps);
                 if (timeLapse) recorder.setCaptureRate(1000.0 / lapseIntervalMs);
                 recorder.setVideoSize(width, height);
-                boolean hevc = highSpeed || diagnostic != null && diagnostic.hevc();
+                boolean hevc = hlg || highSpeed || diagnostic != null && diagnostic.hevc();
                 recorder.setVideoEncoder(hevc ? MediaRecorder.VideoEncoder.HEVC : MediaRecorder.VideoEncoder.H264);
+                if (hlg) recorder.setVideoEncodingProfileLevel(android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
+                    android.media.MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel51);
                 if (diagnostic != null) {
                     int interval = fps == 60 ? diagnostic.previewInterval() : 1;
                     report.put("diagnosticEncoder", hevc ? "HEVC" : "H.264")
@@ -420,7 +428,11 @@ final class CaptureProbe {
                 outputConfig.addSensorPixelModeUsed(maximum?CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION:CameraMetadata.SENSOR_PIXEL_MODE_DEFAULT);
                 if(physical!=null) outputConfig.setPhysicalCameraId(physical);
                 java.util.List<android.hardware.camera2.params.OutputConfiguration> outputs = new java.util.ArrayList<>();
+                if (hlg && android.os.Build.VERSION.SDK_INT >= 33) {
+                    outputConfig.setDynamicRangeProfile(android.hardware.camera2.params.DynamicRangeProfiles.HLG10);
+                }
                 outputs.add(outputConfig);
+                if (cameraPreview != null) outputs.add(new android.hardware.camera2.params.OutputConfiguration(cameraPreview));
                 if (videoPreview != null) outputs.add(new android.hardware.camera2.params.OutputConfiguration(videoPreview.getSurface()));
                 android.hardware.camera2.params.SessionConfiguration configuration = new android.hardware.camera2.params.SessionConfiguration(
                     android.hardware.camera2.params.SessionConfiguration.SESSION_REGULAR,outputs,command -> handler.post(command),sessionCallback);
@@ -439,7 +451,7 @@ final class CaptureProbe {
             if (video && videoPreview != null) request.addTarget(videoPreview.getSurface());
             request.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
             request.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
-            if (!video && intent.hasExtra("displayRotation")) request.set(CaptureRequest.JPEG_ORIENTATION, 0);
+            if (!video && intent.hasExtra("displayRotation")) request.set(CaptureRequest.JPEG_ORIENTATION, hdr ? rotation : 0);
             if (maximum) request.set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION);
             if (zoom != null) {
                 request.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
@@ -659,6 +671,7 @@ final class CaptureProbe {
                         throw new java.io.IOException("Recording does not contain a readable frame");
                     }
                 }
+                if (hlg) report.put("hdrVerified", HdrCapture.isHlg(output));
                 report.put("bytes", output.length());
             } else {
                 report.put("stage","capture");
@@ -705,6 +718,7 @@ final class CaptureProbe {
                         report.put("actualAeMode", result.get(CaptureResult.CONTROL_AE_MODE));
                         report.put("actualAfMode", result.get(CaptureResult.CONTROL_AF_MODE));
                     }
+                    if (hdr) report.put("hdrVerified", HdrCapture.hasGainmap(output));
                     if (burstSink != null) {
                         report.put("stage", "export");
                         burstSink.save(report);
@@ -789,7 +803,7 @@ final class CaptureProbe {
             try (Image image = source.acquireNextImage()) {
                 if (image == null) return;
                 ByteBuffer buffer = image.getPlanes()[0].getBuffer();
-                if (image.getFormat() != ImageFormat.JPEG) {
+                if (image.getFormat() != ImageFormat.JPEG && image.getFormat() != ImageFormat.JPEG_R) {
                     imageResult.complete(new JSONObject().put("width", image.getWidth()).put("height", image.getHeight())
                         .put("format", image.getFormat()).put("planeBytes", buffer.remaining())
                         .put("rowStride", image.getPlanes()[0].getRowStride()));

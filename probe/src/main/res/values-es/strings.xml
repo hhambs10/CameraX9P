@@ -232,4 +232,11 @@
     <string name="preset_delete">Eliminar preajuste</string>
     <string name="preset_error">No se pudo acceder al preajuste</string>
     <string name="presets_tab">Preajustes</string>
+    <string name="dynamic_range">Rango dinámico · %1$s</string>
+    <string name="hdr_unavailable">HDR no disponible para este objetivo o resolución</string>
+    <string name="hdr_video_mode">Usa vídeo estándar a 30 o 60 fps con resolución HEVC compatible</string>
+    <string name="hdr_photo_mode">Usa JPEG 4:3 o 16:9 sin horquillado</string>
+    <string name="hdr_effects">Para HDR, desactiva blanco y negro, exportación LUT y reducción de ruido</string>
+    <string name="hdr_failed">Error de captura HDR. Prueba SDR.</string>
+    <string name="hdr_unverified">HDR sin verificar</string>
 </resources>

@@ -232,4 +232,11 @@
     <string name="preset_delete">Supprimer le préréglage</string>
     <string name="preset_error">Préréglage inaccessible</string>
     <string name="presets_tab">Préréglages</string>
+    <string name="dynamic_range">Plage dynamique · %1$s</string>
+    <string name="hdr_unavailable">HDR indisponible pour cet objectif ou cette résolution</string>
+    <string name="hdr_video_mode">Utilisez la vidéo standard à 30 ou 60 i/s avec une résolution HEVC compatible</string>
+    <string name="hdr_photo_mode">Utilisez JPEG 4:3 ou 16:9 sans bracketing</string>
+    <string name="hdr_effects">Pour le HDR, désactivez le noir et blanc, l’export LUT et la réduction du bruit</string>
+    <string name="hdr_failed">Échec de la capture HDR. Essayez SDR.</string>
+    <string name="hdr_unverified">HDR non vérifié</string>
 </resources>

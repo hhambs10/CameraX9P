@@ -132,7 +132,9 @@ public final class CameraX9PActivity extends Activity {
     private SeekBar focusSlider;
     private Float manualFocus;
     private boolean focusMagnified;
-    private TextView flashButton, adjustmentButton;
+    private TextView flashButton, adjustmentButton, rangeButton;
+    private boolean photoHdr, videoHdr;
+    private boolean supportsHlg, supportsUltraJpeg, supportsWideUltraJpeg;
     private CameraCharacteristics currentCamera;
     private volatile float zoomRatio = 1f;
     private LinearLayout zoomPanel, zoomLenses;
@@ -224,6 +226,8 @@ public final class CameraX9PActivity extends Activity {
             microphoneKey = state.getString("microphone", VideoMicrophone.PHONE);
             centerSubject = state.getBoolean("centerSubject");
             recordingMode = state.getBoolean("video");
+            photoHdr = state.getBoolean("photoHdr");
+            videoHdr = state.getBoolean("videoHdr");
             photoIndex = state.getInt("photo", state.getBoolean("xpan") ? PHOTO_XPAN : 0);
             videoDenoiseStrength = state.getInt("videoDenoiseStrength", 0);
             denoiseStrength = state.getInt("denoiseStrength", 0);
@@ -486,6 +490,8 @@ public final class CameraX9PActivity extends Activity {
         manualFocusPanel.setVisibility(View.GONE);
         preview.addView(manualFocusPanel, new FrameLayout.LayoutParams(dp(230), dp(48), Gravity.TOP | Gravity.LEFT));
         flashButton = viewfinderButton(preview, 52, this::cycleFlash);
+        rangeButton = viewfinderButton(preview, 58, this::toggleDynamicRange);
+        rangeButton.setTextSize(13);
         levelButton = viewfinderIcon(preview, () -> {
             levelEnabled = !levelEnabled;
             updateLevel();
@@ -587,6 +593,9 @@ public final class CameraX9PActivity extends Activity {
                 autofocusButton.setTranslationY(frame.top + dp(6));
                 flashButton.setTranslationX(frame.right - dp(58));
                 flashButton.setTranslationY(frame.top + dp(6));
+                boolean narrow = frame.width() < dp(306);
+                rangeButton.setTranslationX(frame.right - dp(narrow ? 64 : 118));
+                rangeButton.setTranslationY(frame.top + dp(narrow ? 56 : 6));
                 levelButton.setTranslationX(frame.exactCenterX() - dp(24));
                 levelButton.setTranslationY(frame.top + dp(6));
                 positionScreenFlashButton();
@@ -1193,6 +1202,7 @@ public final class CameraX9PActivity extends Activity {
         focusMarker.setVisibility(View.GONE);
         autofocusButton.setVisibility(View.GONE);
         flashButton.setVisibility(View.GONE);
+        rangeButton.setVisibility(View.GONE);
         adjustmentButton.setVisibility(View.GONE);
         lapseLookButton.setVisibility(View.GONE);
         microphoneButton.setVisibility(View.GONE);
@@ -1239,6 +1249,39 @@ public final class CameraX9PActivity extends Activity {
             updateMicrophoneIcon();
             showModeHint();
         });
+    }
+
+    private int hdrUnavailableReason() {
+        if (currentCamera == null) return R.string.hdr_unavailable;
+        if (recordingMode) {
+            if (!supportsHlg) return R.string.hdr_unavailable;
+            if (videoProfile != VideoProfile.STANDARD || (fps != 30 && fps != 60)
+                    || !HdrCapture.canEncode(videoSize.width, videoSize.height, fps)) return R.string.hdr_video_mode;
+        } else {
+            if (photoFile != FILE_JPEG || photoIndex > PHOTO_WIDE || bracketEnabled) return R.string.hdr_photo_mode;
+            if (!(photoIndex == PHOTO_WIDE ? supportsWideUltraJpeg : supportsUltraJpeg)) return R.string.hdr_unavailable;
+        }
+        if (monochrome || (saveLut && intensity > 0 && (lut != null || lutImport != null))
+                || (recordingMode ? videoDenoiseStrength : denoiseStrength) > 0) return R.string.hdr_effects;
+        return 0;
+    }
+
+    private boolean hdrActive() {
+        return (recordingMode ? videoHdr : photoHdr) && hdrUnavailableReason() == 0;
+    }
+
+    private void toggleDynamicRange() {
+        if (busy || capturing || pendingShutter != null) return;
+        int reason = hdrUnavailableReason();
+        if (reason != 0) {
+            Toast.makeText(this, reason, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (recordingMode) videoHdr = !videoHdr;
+        else photoHdr = !photoHdr;
+        updateShootingTools();
+        Toast.makeText(this, hdrActive() ? (recordingMode ? "HDR · HLG 10-bit" : "Ultra HDR · JPEG") : "SDR",
+            Toast.LENGTH_SHORT).show();
     }
 
     private boolean canAdjust() { return currentCamera != null && !isStarLapse() && (!recordingMode || fps < 120); }
@@ -1338,6 +1381,11 @@ public final class CameraX9PActivity extends Activity {
             lapseLookButton.setContentDescription(isStarLapse() ? getString(R.string.star_switch_normal)
                 : getString(R.string.normal_switch_star));
         }
+        rangeButton.setVisibility(live && (recordingMode || photoFile != FILE_RAW) ? View.VISIBLE : View.GONE);
+        boolean hdr = hdrActive();
+        rangeButton.setText(hdr ? "HDR" : "SDR");
+        styleViewfinderLabel(rangeButton, hdr);
+        rangeButton.setContentDescription(getString(R.string.dynamic_range, rangeButton.getText()));
         boolean visible = live && canAdjust();
         flashButton.setVisibility(visible && lensIndex != 3 && CameraAdjustments.supportsFlash(currentCamera)
             ? View.VISIBLE : View.GONE);
@@ -1569,6 +1617,7 @@ public final class CameraX9PActivity extends Activity {
     private void setDenoiseStrength(int value) {
         if (recordingMode) videoDenoiseStrength = value;
         else denoiseStrength = value;
+        updateShootingTools();
     }
 
     private void chooseDenoise(String title, int strength) {
@@ -2148,6 +2197,9 @@ public final class CameraX9PActivity extends Activity {
         try {
             CameraCharacteristics camera = getSystemService(CameraManager.class).getCameraCharacteristics(id);
             currentCamera = camera;
+            supportsHlg = HdrCapture.hlg(camera);
+            supportsUltraJpeg = HdrCapture.ultraJpeg(camera, 4096, 3072);
+            supportsWideUltraJpeg = HdrCapture.ultraJpeg(camera, 4096, 2304);
             starPreset = StarLapse.preset(camera);
             if (starPreset == null) starLapse = false;
             Range<Float> range = zoomRange();
@@ -2644,6 +2696,8 @@ public final class CameraX9PActivity extends Activity {
         out.putInt("lastRearLens", lastRearLens);
         out.putBoolean("centerSubject", centerSubject);
         out.putBoolean("video", recordingMode);
+        out.putBoolean("photoHdr", photoHdr);
+        out.putBoolean("videoHdr", videoHdr);
         out.putString("microphone", microphoneKey);
         out.putInt("photo", photoIndex);
         out.putInt("videoDenoiseStrength", videoDenoiseStrength);
@@ -2733,6 +2787,7 @@ public final class CameraX9PActivity extends Activity {
             return;
         }
         boolean recording = recordingMode;
+        boolean hdr = hdrActive();
         boolean stars = isStarLapse();
         VideoProfile captureProfile = recording ? videoProfile : VideoProfile.STANDARD;
         int photoFormat = effectivePhotoFormat();
@@ -2755,7 +2810,9 @@ public final class CameraX9PActivity extends Activity {
         }
         int w = recording ? (stars ? StarLapse.WIDTH : videoSize.width) : 4096;
         int h = recording ? (stars ? StarLapse.HEIGHT : videoSize.height) : 3072;
+        if (hdr && !recording && photoFormat == PHOTO_WIDE) h = 2304;
         Intent config=new Intent().putExtra("camera",id).putExtra("width",w).putExtra("height",h).putExtra("video",recording);
+        config.putExtra("hdr", hdr);
         config.putExtra("displayRotation", LivePreview.displayRotation(texture));
         config.putExtra("manualRotation", manualRotation);
         if (zoomRatio != 1f) config.putExtra("zoomRatio", zoomRatio);
@@ -2804,7 +2861,7 @@ public final class CameraX9PActivity extends Activity {
         }
         java.util.concurrent.atomic.AtomicBoolean stop = recording && captureProfile.isManualRecording()
             ? new java.util.concurrent.atomic.AtomicBoolean() : null;
-        boolean monitorCadence = stop != null && captureProfile == VideoProfile.STANDARD && fps == 60
+        boolean monitorCadence = !hdr && stop != null && captureProfile == VideoProfile.STANDARD && fps == 60
             && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
             && getIntent().getBooleanExtra("measureViewfinderCadence", false);
         boolean continuousPreview = monitorCadence && getIntent().getBooleanExtra("continuousPreview", false);
@@ -2813,7 +2870,7 @@ public final class CameraX9PActivity extends Activity {
         if (monitorCadence) {
             config.putExtra("runId", getIntent().getStringExtra("runId"));
             config.putExtra("gpuRelay", getIntent().getBooleanExtra("gpuRelay", false));
-        } else if (stop != null && captureProfile == VideoProfile.STANDARD && videoSize == VideoOptions.UHD
+        } else if (!hdr && stop != null && captureProfile == VideoProfile.STANDARD && videoSize == VideoOptions.UHD
                 && fps == 60 && lensIndex == 0 && GpuCameraRelay.supportedDevice()) {
             config.putExtra("gpuRelay", true);
         }
@@ -2826,7 +2883,7 @@ public final class CameraX9PActivity extends Activity {
             captureRotation = Math.floorMod((orientation == null ? 0 : orientation) +
                 (lensIndex == 3 ? display : -display) + manualRotation, 360);
         }
-        VideoCameraSwitch switcher = !trackClip && recording && stop != null && canSwitchDuringVideo() ? new VideoCameraSwitch() : null;
+        VideoCameraSwitch switcher = !hdr && !trackClip && recording && stop != null && canSwitchDuringVideo() ? new VideoCameraSwitch() : null;
         recordingCameraSwitch = switcher;
         recordingFront = lensIndex == 3;
         cameraSwitchButton.setEnabled(true);
@@ -2894,7 +2951,7 @@ public final class CameraX9PActivity extends Activity {
                 if (rollTrack != null) rollTrack.close();
                 if (videoViewfinder != null) videoViewfinder.release();
             }
-            String message = getString(R.string.capture_failure);
+            String message = getString(hdr ? R.string.hdr_failed : R.string.capture_failure);
             Bitmap bitmap=null;
             try {
                 JSONObject report = new JSONObject(result);
@@ -3024,6 +3081,7 @@ public final class CameraX9PActivity extends Activity {
                         message = photo.message();
                         bitmap = photo.thumbnail();
                     }
+                    if (hdr) message = (report.optBoolean("hdrVerified") ? "HDR" : getString(R.string.hdr_unverified)) + " · " + message;
                 }
             } catch (Exception failure) {
                 android.util.Log.w("CameraX9P", "Capture output preparation failed", failure);
@@ -3068,7 +3126,7 @@ public final class CameraX9PActivity extends Activity {
             int rotation = report.getInt("rotation");
             boolean graded = false;
 
-            if (fileFormat != FILE_RAW && (photoFormat != 0 || rotation != 0 || grade != null || strength > 0)) {
+            if (!report.has("hdrVerified") && fileFormat != FILE_RAW && (photoFormat != 0 || rotation != 0 || grade != null || strength > 0)) {
                 PhotoGeometry.Crop crop = photoCrop(report, photoFormat);
                 reframed = File.createTempFile("reframed-", ".jpg", directory);
                 if (single && grade != null) showColorExport(grade.label(this));

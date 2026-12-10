@@ -1,7 +1,7 @@
 # CameraX9P System Card
 
 **Developer:** hambs  
-**Version:** 0.23 beta<br>
+**Version:** 0.24 beta<br>
 **Target:** OPPO Find X9 Pro (CPH2791) with Android 17 and ColorOS 17
 
 ## Intended use
@@ -11,6 +11,8 @@ CameraX9P is an Android camera app for on-device photo and video capture. The in
 ## Capture and processing
 
 Android Camera2 supplies the viewfinder and sensor data. The app encodes video locally and publishes finished files via Android MediaStore. On the tested model, Standard 16:9 4K/60 on the main camera uses a GPU relay to feed the encoder and viewfinder from one Camera2 stream. Clip processing and optional SDR LUT application occur on the device. Imported LUTs are selected through the Android document picker. LUTs and Monochrome affect JPEG and MP4 exports when enabled. RAW DNG retains sensor data.
+
+The SDR/HDR switch uses Ultra HDR JPEG gain maps for supported native photo sizes and 10-bit HLG in Standard video. The preview stays SDR. See the [HDR compatibility notes](CHANGELOG.md#compatibility).
 
 ## Data and permissions
 

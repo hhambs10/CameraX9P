@@ -2,11 +2,11 @@
 
 An Android camera built for the OPPO Find X9 Pro.
 
-[![Download APK – v0.23-beta](https://img.shields.io/badge/Download_APK-v0.23--beta-167447?style=for-the-badge)](https://github.com/hhambs10/CameraX9P/releases/download/v0.23-beta/CameraX9P-0.23.apk)
+[![Download APK – v0.24-beta](https://img.shields.io/badge/Download_APK-v0.24--beta-167447?style=for-the-badge)](https://github.com/hhambs10/CameraX9P/releases/download/v0.24-beta/CameraX9P-0.24.apk)
 
-[Release notes and checksum](https://github.com/hhambs10/CameraX9P/releases/tag/v0.23-beta)
+[Release notes and checksum](https://github.com/hhambs10/CameraX9P/releases/tag/v0.24-beta)
 
-Version **0.23** adds smoother zoom controls, optional noise reduction for JPEG and video, and camera presets you can recall at startup. See the [changelog](CHANGELOG.md). The app was tested on the Find X9 Pro (CPH2791) with ColorOS 17. Camera, lens and recording options depend on the capabilities available to Android on each device.
+Version **0.24** adds an SDR/HDR switch for Ultra HDR JPEGs and 10-bit HLG video on compatible settings. Photo and video remember separate choices, which you can save in a preset. See the [changelog](CHANGELOG.md). The app was tested on the Find X9 Pro (CPH2791) with ColorOS 17. Camera, lens and recording options depend on the capabilities available to Android on each device.
 
 | Photo | Video |
 | --- | --- |
@@ -15,6 +15,8 @@ Version **0.23** adds smoother zoom controls, optional noise reduction for JPEG 
 The screenshots show the app interface with generated scenes in the viewfinder. [View the video profile menu](docs/images/video-profiles.png) · [Image credits](docs/images/README.md).
 
 ## Features
+
+- Ultra HDR JPEG on supported native photo sizes and 10-bit HLG video in Standard mode. The viewfinder preview stays SDR.
 
 - JPEG, RAW DNG and RAW + JPEG capture where supported, with burst, self-timer and exposure bracketing.
 - Xpan-style framing and a Polaroids frame with an optional caption.
@@ -26,7 +28,7 @@ The screenshots show the app interface with generated scenes in the viewfinder. 
 
 Open [Releases](https://github.com/hhambs10/CameraX9P/releases), choose the newest published version, and download the APK under **Assets**. Android may ask you to allow APK installation for the app that opened the download. Grant camera access when you first open the viewfinder. If you record with a microphone, Android will ask for audio access.
 
-The APK requires Android 12 or later. The signed 0.23 APK was tested as an in-place update from 0.22 on the Find X9 Pro. Android requires matching signing certificates for in-place updates. If you previously installed a development build, back up its private app data before replacing it.
+The APK requires Android 12 or later. Android requires matching signing certificates for in-place updates. If you previously installed a development build, back up its private app data before replacing it.
 
 ## Build from source
 

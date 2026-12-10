@@ -231,4 +231,11 @@
     <string name="preset_delete">Elimina preset</string>
     <string name="preset_error">Impossibile accedere al preset</string>
     <string name="presets_tab">Preset</string>
+    <string name="dynamic_range">Gamma dinamica · %1$s</string>
+    <string name="hdr_unavailable">HDR non disponibile per questo obiettivo o risoluzione</string>
+    <string name="hdr_video_mode">Usa Video Standard a 30 o 60 fps con una risoluzione HEVC compatibile</string>
+    <string name="hdr_photo_mode">Usa JPEG 4:3 o 16:9 e disattiva il bracketing</string>
+    <string name="hdr_effects">Per HDR disattiva bianco e nero, esportazione LUT e riduzione rumore</string>
+    <string name="hdr_failed">Acquisizione HDR fallita. Prova SDR.</string>
+    <string name="hdr_unverified">HDR non verificato</string>
 </resources>

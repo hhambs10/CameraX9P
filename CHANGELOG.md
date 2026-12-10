@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.24 beta
+
+- Tap SDR or HDR beside the flash to switch dynamic range. Photo and Video have independent settings, both defaulting to SDR. Save the choices in a preset to restore them at startup.
+- Capture Ultra HDR JPEGs with a gain map at supported native 4:3 and 16:9 sizes.
+- Record HDR video in Standard mode using HEVC Main 10, HLG and BT.2020 at supported resolutions and 30 or 60 fps.
+- The viewfinder button shows the effective setting. Capture checks the JPEG gain map or video metadata and warns if HDR cannot be verified.
+
+### Compatibility
+
+The preview remains SDR. HDR availability depends on the camera, encoder and selected format. RAW, bracketing and custom photo crops do not support Ultra HDR. Monochrome, LUT export and additional denoising require SDR. Returning to compatible settings restores the HDR selection.
+
+### Verification
+
+Tested on OPPO Find X9 Pro with a 4096 × 3072 Ultra HDR JPEG, a standard SDR JPEG and HLG video including 4K at 30 and 60 fps. Android release build and lint passed, along with 46 core checks.
+
 ## 0.23 beta
 
 - Tapping the zoom ruler keeps the current magnification. Drag to zoom while retaining the selected focus area where supported. Switching physical lenses can still briefly restart autofocus.
